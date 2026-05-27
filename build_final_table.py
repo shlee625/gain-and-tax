@@ -1,5 +1,7 @@
 import argparse
+import json
 import pandas as pd
+from datetime import datetime
 from pathlib import Path
 from common.data_gen import create_data_gen
 from rich.table import Table
@@ -11,6 +13,9 @@ DEBUG = False
 TAX_RATE = 0.20
 TAX_RATE_LOCAL = 0.02
 TAX_REDUCTION = 2500000
+
+USD_COMMISSION = 6
+USD_KRW_DB_PATH = Path("db/usd_krw.json")
 
 
 def print_gain_tax(total_gain_loss: int) -> None:
@@ -37,6 +42,28 @@ def print_gain_tax(total_gain_loss: int) -> None:
     console.print(table)
 
 
+def post_process_df(df: pd.DataFrame) -> pd.DataFrame:
+    with open(USD_KRW_DB_PATH) as f:
+        usd_krw_rates = json.load(f)
+
+    shares_col = "취득유형별\n양도주식 수"
+
+    for idx, row in df.iterrows():
+        date_key = datetime.strptime(str(row["양도일자"]), "%Y-%m-%d").strftime("%m/%d/%Y")
+        rate = usd_krw_rates.get(date_key)
+        if rate is None:
+            print(f"Warning: No exchange rate found for {date_key}, skipping commission for row {idx}")
+        else:
+            df.at[idx, "필요경비"] = int(row["필요경비"]) + round(USD_COMMISSION * rate)
+
+        shares = row[shares_col]
+        if pd.notna(shares) and shares > 0:
+            df.at[idx, "주당양도가액"] = round(row["양도가액"] / shares)
+            df.at[idx, "주당취득가액"] = round(row["취득가액"] / shares)
+
+    return df
+
+
 def extract_tax_info(csv_dir: Path, output_path: Path, format_path: Path) -> None:
     """Extracts tax information from the given CSV files in csv_dir and adds it to the given Excel file.
     Args:
@@ -45,14 +72,19 @@ def extract_tax_info(csv_dir: Path, output_path: Path, format_path: Path) -> Non
         format_path (Path): Path to the Excel file containing the format.
     """
     # Read Excel file
-    df_raw = pd.read_excel(format_path, sheet_name="자료")
+    df_format = pd.read_excel(format_path, sheet_name=0)
+    format_columns = df_format.columns.tolist()
+    df_raw = df_format.copy()
 
     # Read CSV files
     for input_csv_path in csv_dir.glob("*.csv"):
         brokerage_firm = create_data_gen(input_csv_path)
         if brokerage_firm is not None:
-            data = brokerage_firm.gen_data()
+            data = brokerage_firm.gen_data(format_columns)
             df_raw = pd.concat([df_raw, pd.DataFrame(data)], ignore_index=True)
+
+    # Apply post-processing: 필요경비(6 USD commission) and per-share prices
+    df_raw = post_process_df(df_raw)
 
     # Check total gain/loss and tax
     total_gain_loss = (
@@ -60,17 +92,18 @@ def extract_tax_info(csv_dir: Path, output_path: Path, format_path: Path) -> Non
     )
     print_gain_tax(total_gain_loss)
 
-    # Save to Excel
+    # Save to Excel, preserving exact columns from format file
+    df_raw = df_raw.reindex(columns=format_columns)
     df_raw.to_excel(output_path, index=False)
 
 
 def parse_args():
     """Parses command-line arguments for file paths."""
     parser = argparse.ArgumentParser()
-    parser.add_argument("--csv-dir", type=str, required=True)
-    parser.add_argument("--output-path", type=str, required=True)
+    parser.add_argument("--csv-dir", type=Path, required=True)
+    parser.add_argument("--output-path", type=Path, required=True)
     parser.add_argument(
-        "--format-path", type=str, default="format/2024_gain_final.xlsx"
+        "--format-path", type=Path, default="format/2024_gain_final.xlsx"
     )
     args = parser.parse_args()
 
