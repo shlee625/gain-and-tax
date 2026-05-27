@@ -4,3 +4,13 @@ __pycache__
 
 # Distribution / packaging
 *egg-info/
+
+# macOS
+.DS_Store
+
+# Data / working directories
+samples/
+temp/
+
+# Year folders (e.g. 2025/, 2026/)
+[0-9][0-9][0-9][0-9]/
