@@ -1,73 +1,65 @@
-# Stock Transaction Analyzer for Oversease Securities Transfer Income Tax
+# 해외주식 양도소득세용 주식 거래 분석기
 
-## Overview
+## 개요
 
-This Python script simplifies the process of preparing income tax data for overseas securities transactions in Korea, specifically targeting transactions handled by E*TRADE, Mirae Asset and Kiwoom. It automates several key tasks:
+이 Python 스크립트는 한국의 해외주식 거래 양도소득세 신고 자료 준비 과정을 단순화합니다. 특히 E*TRADE, 미래에셋, 키움증권에서 처리된 거래를 대상으로 하며, 다음 주요 작업을 자동화합니다.
 
-* **Data Processing:**  Handles transaction data for E*TRADE to add KRW-based columns and save as a CSV file.
-* **Gain & Loss Calculation:**  Calculates capital gains and losses for each stock transaction.
-* **Consolidated Reporting:**  Generates a comprehensive Excel report summarizing all transactions and calculated gains/losses and directly applicable to capital gains tax filing with the National Tax Service of Korea.
+* **데이터 처리:** E*TRADE 거래 데이터에 원화 기준 컬럼을 추가하고 CSV 파일로 저장합니다.
+* **손익 계산:** 각 주식 거래의 양도차익과 양도차손을 계산합니다.
+* **통합 보고서 생성:** 모든 거래와 계산된 손익을 요약한 Excel 보고서를 생성합니다. 이 보고서는 대한민국 국세청 양도소득세 신고에 바로 활용할 수 있습니다.
 
-## Prerequisites
+## 사전 준비
 
-* **Python 3.10** 
-* **pandas** library:  Install with `pip install pandas`
-* **openpyxl** library:  Install with `pip install openpyxl`
-* **pathlib** library:  Install with `pip install pathlib`
-* **rich** library:  Install with `pip install rich`
-* **selenium** library:  Install with `pip install selenium`
-* **webdriver-manager** library:  Install with `pip install webdriver-manager`
+* **Python 3.10**
+* **pandas** 라이브러리: `pip install pandas`로 설치
+* **openpyxl** 라이브러리: `pip install openpyxl`로 설치
+* **pathlib** 라이브러리: `pip install pathlib`로 설치
+* **rich** 라이브러리: `pip install rich`로 설치
+* **selenium** 라이브러리: `pip install selenium`로 설치
+* **webdriver-manager** 라이브러리: `pip install webdriver-manager`로 설치
 
-##  Data Preparation
+## 데이터 준비
 
-1. **E*TRADE:**  
+1. **E*TRADE:**
 
-    -  Download your transaction history (G&L_Collapsed.xlsx) from the [E*TRADE website](https://us.etrade.com).
+    - [E*TRADE 웹사이트](https://us.etrade.com)에서 거래 내역(`G&L_Collapsed.xlsx`)을 다운로드합니다.
 
-2. **Other Firms:**
+2. **기타 증권사:**
 
-    -  Follow each firm's specific instructions for exporting your transaction history as a CSV file.
-    -  The name of the CSV file should include the firm name, e.g., "kiwoon", "miraeasset" to be recognized.
-    -  You need to implement the parsing class in `common/data_gen.py` to add the new firm's specific CSV information.
+    - 각 증권사의 안내에 따라 거래 내역을 CSV 파일로 내보냅니다.
+    - CSV 파일 이름에는 인식을 위해 증권사 이름이 포함되어야 합니다. 예: "kiwoon", "miraeasset"
+    - 새 증권사의 CSV 정보를 추가하려면 `common/data_gen.py`에 파싱 클래스를 구현해야 합니다.
 
-3. **Supported Firms:**
+3. **지원 증권사:**
 
-    -  Currently, the script supports E*TRADE (etrade), Kiwoom (kiwoon), and Mirae Asset (miraeasset).
-    
+    - 현재 이 스크립트는 E*TRADE(`etrade`), 키움증권(`kiwoon`), 미래에셋(`miraeasset`)을 지원합니다.
 
-3. **Exchange Rates:**
+4. **환율:**
 
-For conversions between USD and KRW, you have two options:
+USD와 KRW 간 변환에는 두 가지 방법이 있습니다.
 
-- **Crawling:** Use an option '--use-crawling' to automatically fetch the historical exchange rates from 'http://www.smbs.biz/ExRate/TodayExRate.jsp'. Crawling results are automatically saved to the `'db/usd_krw.json'` file.
-- **Manual Entry:** If crawling is not feasible, you'll need to manually add the corresponding KRW exchange rate to the `'db/usd_krw.json'` file for each date found in the E*TRADE data. 
+- **크롤링:** `--use-crawling` 옵션을 사용해 `http://www.smbs.biz/ExRate/TodayExRate.jsp`에서 과거 환율을 자동으로 가져옵니다. 크롤링 결과는 `'db/usd_krw.json'` 파일에 자동 저장됩니다.
+- **수동 입력:** 크롤링이 어려운 경우 E*TRADE 데이터에 포함된 각 날짜에 해당하는 원화 환율을 `'db/usd_krw.json'` 파일에 직접 추가해야 합니다.
 
-## Running the Scripts
+## 스크립트 실행
 
-1. **Generate CSV Files with KRW Information for E*TRADE:**
+1. **E*TRADE용 원화 정보 포함 CSV 파일 생성:**
 
     ```bash
     python check_stock_transaction_etrade.py --file-path path/to/G&L_Collapsed.xlsx --output-path path/to/*etrade*.csv --use-crawling True
     ```
 
-    - Replace `path/to/G&L_Collapsed.xlsx` with the path to your downloaded E*TRADE Excel file.
-    - Replace `path/to/*etrade*.csv` with the desired output path for the generated CSV files.
-    - Replace `True` with `False` if you want to use manual entry for KRW exchange rates.
+    - `path/to/G&L_Collapsed.xlsx`를 다운로드한 E*TRADE Excel 파일 경로로 바꿉니다.
+    - `path/to/*etrade*.csv`를 생성할 CSV 파일의 원하는 출력 경로로 바꿉니다.
+    - 원화 환율을 수동 입력하려면 `True`를 `False`로 바꿉니다.
 
-2. **Generate Final Gain & Loss Table:**
+2. **최종 손익 표 생성:**
 
     ```bash
     python build_final_table.py --csv-dir path/to/csv --output-path path/to/*gain_final_save.xlsx --format-path path/to/output.xlsx
     ```
 
-    - Replace `path/to/csv` with the directory containing all CSV files (E*TRADE, Kiwoom, Mirae Asset and others).
-    - Replace `path/to/*gain_final_save.xlsx` with the desired output path for the consolidated gain/loss table. 
-    - Replace `path/to/output.xlsx` with the path to a template XLSX file
-       - './format/2024_gain_final.xlsx' could be used.
-
-     - **Note:** 
-       - The contents of the output XLSX file produced by `build_final_table.py` should be copied and pasted into your preferred final file format (e.g., an Excel workbook). 
-
-##  Future Enhancements
-
-* Save the final xlsx file is compatible with the given format from national tax service of Korea.
+    - `path/to/csv`를 모든 CSV 파일(E*TRADE, 키움증권, 미래에셋 등)이 들어 있는 디렉터리로 바꿉니다.
+    - `path/to/*gain_final_save.xlsx`를 통합 손익 표의 원하는 출력 경로로 바꿉니다.
+    - `path/to/output.xlsx`를 템플릿 XLSX 파일 경로로 바꿉니다.
+    - `./format/2024_gain_final.xlsx`를 사용할 수 있습니다.
