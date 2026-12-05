@@ -213,6 +213,9 @@ class DataGenMeritz(DataGen):
             info_basic["취득유형별\n양도주식 수"] = int(row["Qty"])
             info_basic["양도일자"] = row["Date Sold"]
             info_basic["양도가액"] = int(row["Total Proceeds (KRW)"])
+            # PLACEHOLDER: the Meritz statement has no acquisition date (only an
+            # average per-share cost), so Jan 1 of the sell year is used.
+            # Correct it by hand in the output if the real date is needed.
             info_basic["취득일자"] = row["Date Sold"][:4] + "-01-01"
             info_basic["취득가액"] = int(row["Adjusted Cost Basis (KRW)"])
             info_basic["필요경비"] = int(row["Fees (KRW)"]) if self.has_fees else 0
