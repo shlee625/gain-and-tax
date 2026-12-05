@@ -195,6 +195,12 @@ class DataGenMeritz(DataGen):
     def __init__(self, filepath: Path) -> None:
         super().__init__(filepath)
         self.df = pd.read_csv(filepath)
+        self.has_fees = "Fees (KRW)" in self.df.columns
+        if not self.has_fees:
+            print(
+                f"Warning: '{filepath}' has no 'Fees (KRW)' column; 필요경비 set to 0. "
+                "Re-run parse_meritz_pdf.py to include fees."
+            )
 
     def gen_data(self, format_columns: list[str]):
         isin_col = _find_isin_col(format_columns)
@@ -207,7 +213,7 @@ class DataGenMeritz(DataGen):
             info_basic["양도가액"] = int(row["Total Proceeds (KRW)"])
             info_basic["취득일자"] = row["Date Sold"][:4] + "-01-01"
             info_basic["취득가액"] = int(row["Adjusted Cost Basis (KRW)"])
-            info_basic["필요경비"] = 0
+            info_basic["필요경비"] = int(row["Fees (KRW)"]) if self.has_fees else 0
             info_basic[isin_col] = row["ISIN"]
             output_list.append(info_basic)
         return output_list

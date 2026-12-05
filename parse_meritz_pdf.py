@@ -9,8 +9,9 @@ from rich.console import Console
 
 DEBUG = False
 
+# ISIN line columns: ②ISIN ⑤qty ⑦per-share proceeds ⑧proceeds ⑫fees(제비용)
 ISIN_LINE = re.compile(
-    r"^(.*?)([A-Z0-9]{12})\s+([\d,.]+)\s+([\d,]+)\s+([\d,]+)\s+\d+$"
+    r"^(.*?)([A-Z0-9]{12})\s+([\d,.]+)\s+([\d,]+)\s+([\d,]+)\s+([\d,]+)$"
 )
 DATA_LINE = re.compile(
     r"^(.*?)61\s+(\d{4}/\d{2}/\d{2})\s+([\d,]+)\s+([\d,]+)\s+([-\d,]+)$"
@@ -52,6 +53,7 @@ def parse_pdf(pdf_path: Path) -> list[dict]:
         isin = m_isin.group(2)
         qty = int(float(m_isin.group(3).replace(",", "")))
         sell_amount = int(m_isin.group(5).replace(",", ""))
+        fees = int(m_isin.group(6).replace(",", ""))
 
         name_parts = []
         if m_isin.group(1).strip():
@@ -70,16 +72,27 @@ def parse_pdf(pdf_path: Path) -> list[dict]:
             name_parts.append(m_data.group(1).strip())
         sell_date = m_data.group(2).replace("/", "-")
         buy_amount = int(m_data.group(4).replace(",", ""))
+        pdf_gain = int(m_data.group(5).replace(",", ""))
         i += 1
+
+        name = "".join(name_parts)
+        gain = sell_amount - buy_amount - fees
+        # ⑬ in the PDF is ⑧-⑪-⑫; a mismatch means a column was misread
+        if gain != pdf_gain:
+            print(
+                f"Warning: {isin} ({name}) {sell_date}: computed gain {gain:,} "
+                f"!= PDF gain {pdf_gain:,}"
+            )
 
         records.append({
             "ISIN": isin,
-            "Name": "".join(name_parts),
+            "Name": name,
             "Qty": qty,
             "Date Sold": sell_date,
             "Total Proceeds (KRW)": sell_amount,
             "Adjusted Cost Basis (KRW)": buy_amount,
-            "Gain/Loss (KRW)": sell_amount - buy_amount,
+            "Fees (KRW)": fees,
+            "Gain/Loss (KRW)": gain,
         })
 
     if not records:
@@ -95,6 +108,7 @@ def parse_pdf(pdf_path: Path) -> list[dict]:
 def print_summary(records: list[dict]) -> None:
     total_proceeds = sum(r["Total Proceeds (KRW)"] for r in records)
     total_cost = sum(r["Adjusted Cost Basis (KRW)"] for r in records)
+    total_fees = sum(r["Fees (KRW)"] for r in records)
     total_gain = sum(r["Gain/Loss (KRW)"] for r in records)
 
     console = Console()
@@ -103,6 +117,7 @@ def print_summary(records: list[dict]) -> None:
     table.add_column("KRW", justify="right", width=20)
     table.add_row("Total Proceeds", f"{total_proceeds:,}")
     table.add_row("Total Cost Basis", f"{total_cost:,}")
+    table.add_row("Total Fees", f"{total_fees:,}")
     color = "green" if total_gain >= 0 else "red"
     table.add_row("Total Gain/Loss", f"[{color}]{total_gain:,}[/{color}]")
     table.add_row("Transactions", str(len(records)))
