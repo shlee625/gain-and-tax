@@ -10,6 +10,8 @@ def create_data_gen(file_path: Path) -> None:
         return DataGenETrade(file_path)
     elif "miraeasset" in file_path.stem:
         return DataGenMiraeAsset(file_path)
+    elif "meritz" in file_path.stem:
+        return DataGenMeritz(file_path)
     else:
         print(f"Unknown firm type: {file_path.stem}")
         return None
@@ -177,5 +179,27 @@ class DataGenMiraeAsset(DataGen):
             info_basic["취득가액"] = convert_to_amount(row["취득가액(원)"])
             info_basic["필요경비"] = convert_to_amount(row["필요경비(원)"])
             info_basic[isin_col] = row["표준종목번호"]
+            output_list.append(info_basic)
+        return output_list
+
+
+class DataGenMeritz(DataGen):
+    def __init__(self, filepath: Path) -> None:
+        super().__init__(filepath)
+        self.df = pd.read_csv(filepath)
+
+    def gen_data(self, format_columns: list[str]):
+        isin_col = _find_isin_col(format_columns)
+        output_list = []
+        for _, row in self.df.iterrows():
+            info_basic = self._get_basic_info(isin_col)
+            info_basic["주식 종목명"] = row["Name"]
+            info_basic["취득유형별\n양도주식 수"] = int(row["Qty"])
+            info_basic["양도일자"] = row["Date Sold"]
+            info_basic["양도가액"] = int(row["Total Proceeds (KRW)"])
+            info_basic["취득일자"] = row["Date Sold"][:4] + "-01-01"
+            info_basic["취득가액"] = int(row["Adjusted Cost Basis (KRW)"])
+            info_basic["필요경비"] = 0
+            info_basic[isin_col] = row["ISIN"]
             output_list.append(info_basic)
         return output_list
