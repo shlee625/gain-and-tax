@@ -90,7 +90,8 @@ def add_KRW_info(file_path: str, output_path: str, use_crawling: bool) -> None:
     # Calculate total gain/loss (USD and KRW)
     print_gain_tax(df["Adjusted Gain/Loss"].sum(), df["Adjusted Gain/Loss (KRW)"].sum())
 
-    # Save to CSV
+    # Save to CSV (create the output directory if needed)
+    Path(output_path).parent.mkdir(parents=True, exist_ok=True)
     df.to_csv(output_path, index=False)
 
 

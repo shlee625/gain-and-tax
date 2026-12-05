@@ -72,7 +72,9 @@ def extract_tax_info(csv_dir: Path, output_path: Path, format_path: Path) -> Non
         format_path (Path): Path to the Excel file containing the format.
     """
     # Read Excel file
-    df_format = pd.read_excel(format_path, sheet_name=0)
+    sheet_names = pd.ExcelFile(format_path).sheet_names
+    sheet = "자료" if "자료" in sheet_names else 0
+    df_format = pd.read_excel(format_path, sheet_name=sheet)
     format_columns = df_format.columns.tolist()
     df_raw = df_format.copy()
 
@@ -82,6 +84,9 @@ def extract_tax_info(csv_dir: Path, output_path: Path, format_path: Path) -> Non
         if brokerage_firm is not None:
             data = brokerage_firm.gen_data(format_columns)
             df_raw = pd.concat([df_raw, pd.DataFrame(data)], ignore_index=True)
+
+    # Drop empty rows (columns are aligned to the format via reindex below)
+    df_raw = df_raw.dropna(how="all", axis=0).reset_index(drop=True)
 
     # Apply post-processing: 필요경비(6 USD commission) and per-share prices
     df_raw = post_process_df(df_raw)
@@ -94,6 +99,7 @@ def extract_tax_info(csv_dir: Path, output_path: Path, format_path: Path) -> Non
 
     # Save to Excel, preserving exact columns from format file
     df_raw = df_raw.reindex(columns=format_columns)
+    Path(output_path).parent.mkdir(parents=True, exist_ok=True)
     df_raw.to_excel(output_path, index=False)
 
 
