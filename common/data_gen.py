@@ -42,6 +42,12 @@ def _find_isin_col(format_columns: list[str]) -> str:
 
 
 class DataGen:
+    # True only for brokers whose export has no fee data: build_final_table
+    # then adds a flat USD commission estimate to 필요경비 for their rows.
+    # Brokers that report their own fees must leave this False to avoid
+    # double counting.
+    ESTIMATE_USD_COMMISSION = False
+
     def __init__(self, filepath: Path) -> None:
         self.filepath = filepath
 
@@ -67,6 +73,8 @@ class DataGen:
 
 
 class DataGenETrade(DataGen):
+    ESTIMATE_USD_COMMISSION = True  # E*TRADE G&L export has no fee column
+
     def __init__(self, filepath: Path) -> None:
         super().__init__(filepath)
         self.df = pd.read_csv(filepath)

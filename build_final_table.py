@@ -16,6 +16,9 @@ TAX_REDUCTION = 2500000
 
 USD_COMMISSION = 6
 USD_KRW_DB_PATH = Path("db/usd_krw.json")
+# Internal column marking rows that need the USD commission estimate.
+# Not in the format file, so the final reindex drops it from the output.
+COMMISSION_FLAG_COL = "_estimate_usd_commission"
 
 
 def print_gain_tax(total_gain_loss: int) -> None:
@@ -49,12 +52,15 @@ def post_process_df(df: pd.DataFrame) -> pd.DataFrame:
     shares_col = "취득유형별\n양도주식 수"
 
     for idx, row in df.iterrows():
-        date_key = datetime.strptime(str(row["양도일자"]), "%Y-%m-%d").strftime("%m/%d/%Y")
-        rate = usd_krw_rates.get(date_key)
-        if rate is None:
-            print(f"Warning: No exchange rate found for {date_key}, skipping commission for row {idx}")
-        else:
-            df.at[idx, "필요경비"] = int(row["필요경비"]) + round(USD_COMMISSION * rate)
+        # Only brokers without their own fee data get the estimate;
+        # others already carry real fees in 필요경비.
+        if row.get(COMMISSION_FLAG_COL, False):
+            date_key = datetime.strptime(str(row["양도일자"]), "%Y-%m-%d").strftime("%m/%d/%Y")
+            rate = usd_krw_rates.get(date_key)
+            if rate is None:
+                print(f"Warning: No exchange rate found for {date_key}, skipping commission for row {idx}")
+            else:
+                df.at[idx, "필요경비"] = int(row["필요경비"]) + round(USD_COMMISSION * rate)
 
         shares = row[shares_col]
         if pd.notna(shares) and shares > 0:
@@ -82,13 +88,16 @@ def extract_tax_info(csv_dir: Path, output_path: Path, format_path: Path) -> Non
     for input_csv_path in csv_dir.glob("*.csv"):
         brokerage_firm = create_data_gen(input_csv_path)
         if brokerage_firm is not None:
-            data = brokerage_firm.gen_data(format_columns)
-            df_raw = pd.concat([df_raw, pd.DataFrame(data)], ignore_index=True)
+            df_new = pd.DataFrame(brokerage_firm.gen_data(format_columns))
+            df_new[COMMISSION_FLAG_COL] = brokerage_firm.ESTIMATE_USD_COMMISSION
+            df_raw = pd.concat([df_raw, df_new], ignore_index=True)
 
     # Drop empty rows (columns are aligned to the format via reindex below)
     df_raw = df_raw.dropna(how="all", axis=0).reset_index(drop=True)
+    if COMMISSION_FLAG_COL in df_raw.columns:
+        df_raw[COMMISSION_FLAG_COL] = df_raw[COMMISSION_FLAG_COL].astype("boolean").fillna(False).astype(bool)
 
-    # Apply post-processing: 필요경비(6 USD commission) and per-share prices
+    # Apply post-processing: 필요경비 (6 USD commission estimate, E*TRADE only) and per-share prices
     df_raw = post_process_df(df_raw)
 
     # Check total gain/loss and tax
