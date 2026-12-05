@@ -87,7 +87,6 @@ class DataGenETrade(DataGen):
             info_basic["필요경비"] = 0
             info_basic[isin_col] = "US7475251036"
             output_list.append(info_basic)
-
         return output_list
 
 
@@ -95,13 +94,28 @@ class DataGenKiwoom(DataGen):
     def __init__(self, filepath: Path) -> None:
         super().__init__(filepath)
 
-        df = pd.read_csv(filepath, encoding="euc-kr")
-        if "종목코드" not in df.keys():
-            df = pd.read_csv(filepath, encoding="euc-kr", skiprows=1)
-        self.df = df
+        for enc in ("utf-8-sig", "euc-kr"):
+            try:
+                df = pd.read_csv(filepath, encoding=enc, skiprows=1)
+                if "종목코드" in df.columns:
+                    # Old single-row format: each row is one complete transaction
+                    self.df = df
+                    self.new_format = False
+                else:
+                    # New paired-row format (2025+): first row is sub-header, skip it
+                    self.df = df.iloc[1:].reset_index(drop=True)
+                    self.new_format = True
+                break
+            except UnicodeDecodeError:
+                continue
 
     def gen_data(self, format_columns: list[str]):
         isin_col = _find_isin_col(format_columns)
+        if self.new_format:
+            return self._gen_data_new(isin_col)
+        return self._gen_data_old(isin_col)
+
+    def _gen_data_old(self, isin_col: str):
         output_list = []
         for _, row in self.df.iterrows():
             info_basic = self._get_basic_info(isin_col)
@@ -114,7 +128,33 @@ class DataGenKiwoom(DataGen):
             info_basic["필요경비"] = convert_to_amount(row["필요경비"])
             info_basic[isin_col] = row["종목코드"]
             output_list.append(info_basic)
+        return output_list
 
+    def _gen_data_new(self, isin_col: str):
+        # 2025+ format: pairs of rows per transaction
+        # Sell row: 종목명=name, 매도수량, 매도일=sell_date, 매도금액=sell_amount
+        # Buy row:  종목명=ISIN, 매도일=buy_date, 매도금액=buy_amount (columns reused)
+        output_list = []
+        df = self.df
+        i = 0
+        while i < len(df):
+            sell_row = df.iloc[i]
+            if pd.isna(sell_row["매도수량"]):
+                i += 1
+                continue
+            buy_row = df.iloc[i + 1] if i + 1 < len(df) else None
+            info_basic = self._get_basic_info(isin_col)
+            info_basic["주식 종목명"] = sell_row["종목명"]
+            info_basic["취득유형별\n양도주식 수"] = convert_to_amount(sell_row["매도수량"])
+            info_basic["양도일자"] = sell_row["매도일"].replace(".", "-")
+            info_basic["양도가액"] = convert_to_amount(sell_row["매도금액"])
+            if buy_row is not None:
+                info_basic["취득일자"] = buy_row["매도일"].replace(".", "-")
+                info_basic["취득가액"] = convert_to_amount(buy_row["매도금액"])
+                info_basic[isin_col] = buy_row["종목명"]
+            info_basic["필요경비"] = 0
+            output_list.append(info_basic)
+            i += 2
         return output_list
 
 
@@ -138,5 +178,4 @@ class DataGenMiraeAsset(DataGen):
             info_basic["필요경비"] = convert_to_amount(row["필요경비(원)"])
             info_basic[isin_col] = row["표준종목번호"]
             output_list.append(info_basic)
-
         return output_list
