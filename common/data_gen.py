@@ -162,7 +162,9 @@ class DataGenKiwoom(DataGen):
                 info_basic["취득일자"] = buy_row["매도일"].replace(".", "-")
                 info_basic["취득가액"] = convert_to_amount(buy_row["매도금액"])
                 info_basic[isin_col] = buy_row["종목명"]
-            info_basic["필요경비"] = 0
+            # 필요경비 lives on the sell row (empty on the buy row)
+            fees = sell_row["필요경비"]
+            info_basic["필요경비"] = 0 if pd.isna(fees) else convert_to_amount(fees)
             output_list.append(info_basic)
             i += 2
         return output_list
