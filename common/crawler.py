@@ -5,6 +5,7 @@ import random
 from selenium import webdriver
 from selenium.webdriver.chrome.options import Options
 from selenium.webdriver.common.by import By
+from selenium.common.exceptions import NoAlertPresentException
 
 
 class Crawler:
@@ -18,6 +19,10 @@ class Crawler:
         self.options.add_argument("--log-level=3")  # Suppress warnings and errors
         self.options.add_argument("--disable-extensions")
         self.options.add_argument("--disable-blink-features=AutomationControlled")
+        # smbs.biz is HTTP-only with an invalid HTTPS cert; stop Chrome from auto-upgrading to HTTPS
+        self.options.add_argument(
+            "--disable-features=HttpsUpgrades,HttpsFirstBalancedModeAutoEnable,HttpsFirstModeV2ForEngagedSites"
+        )
 
         # For debugging
         self.options.add_experimental_option("detach", True)  # Prevent auto-shutdown
@@ -41,7 +46,15 @@ class Crawler:
         time.sleep(random.uniform(1, 2))
 
         # Close the pop-up window
+        self._accept_alert()
         self.driver.execute_script("closeMainPopup();")
+
+    def _accept_alert(self) -> None:
+        # On weekends/holidays the site shows a "previous business day" alert
+        try:
+            self.driver.switch_to.alert.accept()
+        except NoAlertPresentException:
+            pass
 
     def get_USD_KRW_rate(self, target_date: str) -> None:
 
@@ -60,6 +73,7 @@ class Crawler:
         # Page update after inputting the target date and close the pop-up window
         self.driver.execute_script("doSearch('frm_SearchDate');")
         time.sleep(random.uniform(1, 2))
+        self._accept_alert()
         self.driver.execute_script("closeMainPopup();")
 
         # Extract the KRW exchange rate from the page
